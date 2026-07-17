@@ -1,0 +1,14 @@
+node_modules/
+*.tgz
+.DS_Store
+captures.jsonl
+*.log
+
+# Local development and AI workflow material is intentionally not public.
+.agents/
+.agents.local/
+.codex/
+.codex.local/
+.workflow/
+docs/AI_CONTEXT.md
+docs/HANDOFF.md
