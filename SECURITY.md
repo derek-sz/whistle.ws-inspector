@@ -19,6 +19,11 @@ The plugin reads frame copies already held by the local Whistle process and deco
 It does not provide telemetry, cloud upload or a WebSocket forwarding path. The UI intentionally
 shows raw captured data, so users are responsible for reviewing screenshots and exported text.
 
+Processed-event feeds require a bearer token. They expose decoded frame content and complete
+WebSocket URLs to authenticated local consumers, but omit request headers and raw frame Base64.
+Whistle and the plugin API should remain bound to a trusted loopback environment. Rotate the token
+by restarting the runtime or setting a new `WS_INSPECTOR_API_TOKEN`.
+
 Standalone mode binds to loopback by default. Its import endpoint requires the random bearer token
 printed at startup and stores imported frames in memory only. It does not enable outbound WebSocket
 connections, frame sending, replay or mock servers.

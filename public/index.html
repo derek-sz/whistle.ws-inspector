@@ -67,6 +67,10 @@
     .filter-error{display:none;padding:4px 2px 0;color:#d9534f;font-size:11px}
     .filter-error.visible{display:block}
     .detail{overflow:auto;padding:16px}
+    .context-menu{position:fixed;z-index:20;min-width:170px;padding:4px;border:1px solid var(--border);border-radius:6px;background:var(--bg);box-shadow:0 6px 20px #0004}
+    .context-menu[hidden]{display:none}
+    .context-menu button{display:block;width:100%;padding:7px 10px;border:0;border-radius:4px;background:transparent;color:var(--text);font:13px system-ui;text-align:left;cursor:pointer}
+    .context-menu button:hover,.context-menu button:focus{background:var(--hover);outline:none}
     pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
     .empty{padding:24px;color:#777}
   </style>
@@ -100,8 +104,9 @@
       </div>
     </section>
     <div class="resize-handle" data-resize="frames" role="separator" aria-label="Resize frames and details columns" aria-orientation="vertical" tabindex="0"></div>
-    <section class="detail"><div id="meta" class="meta">Select a frame</div><pre id="json"></pre></section>
+    <section id="detail" class="detail"><div id="meta" class="meta">Select a frame</div><pre id="json"></pre></section>
   </main>
+  <div id="copy-context-menu" class="context-menu" role="menu" hidden><button id="copy-content" type="button" role="menuitem"></button></div>
   <dialog id="settings">
     <form id="settings-form" class="settings-form" method="dialog">
       <h2>Decode limits</h2>
@@ -118,10 +123,11 @@
   <script src="source.js"></script>
   <script>
     const DEFAULT_LIMITS={maxFrames:200,maxFrameBytes:4*1024*1024,maxTotalBytes:16*1024*1024,maxInflateBytes:16*1024*1024};
-    const state={source:null,capabilities:null,sessions:[],session:null,frames:[],frame:null,lastId:'0',lastFrameId:'-2',sessionGeneration:0,frameGeneration:0,framePollTimer:null,frameRequest:null,historyLoaded:false,historyRequest:null,sessionSort:{key:'number',direction:1},limits:loadLimits(),theme:loadTheme()};
+    const state={source:null,capabilities:null,sessions:[],session:null,frames:[],frame:null,lastId:'0',lastFrameId:'-2',processedCursor:'0',sessionGeneration:0,frameGeneration:0,framePollTimer:null,frameRequest:null,historyLoaded:false,historyRequest:null,sessionSort:{key:'number',direction:1},limits:loadLimits(),theme:loadTheme()};
     const layout=document.querySelector('.layout'),resizeHandles=layout.querySelectorAll('.resize-handle');
-    const sessions=document.querySelector('#sessions'),sessionRows=document.querySelector('#session-rows'),frames=document.querySelector('#frames'),meta=document.querySelector('#meta'),json=document.querySelector('#json');
+    const sessions=document.querySelector('#sessions'),sessionRows=document.querySelector('#session-rows'),frames=document.querySelector('#frames'),detail=document.querySelector('#detail'),meta=document.querySelector('#meta'),json=document.querySelector('#json');
     const clearButton=document.querySelector('#clear'),status=document.querySelector('#status');
+    const copyContextMenu=document.querySelector('#copy-context-menu'),copyContentButton=document.querySelector('#copy-content');
     const settings=document.querySelector('#settings'),settingsForm=document.querySelector('#settings-form'),settingsOpen=document.querySelector('#settings-open'),settingsReset=document.querySelector('#settings-reset');
     const sessionColumnResizers=sessions.querySelectorAll('.session-column-resizer');
     const sessionFilter=document.querySelector('#session-filter'),frameFilter=document.querySelector('#frame-filter');
@@ -153,6 +159,35 @@
     function messageText(data){
       if(typeof data==='string')return data;
       try{return JSON.stringify(data)}catch{return String(data)}
+    }
+
+    let contextCopyText='',contextCopySuccess='';
+    function closeCopyContextMenu(){copyContextMenu.hidden=true;contextCopyText='';contextCopySuccess=''}
+    function openCopyContextMenu(event,text,label,success){
+      event.preventDefault();
+      contextCopyText=text;contextCopySuccess=success;copyContentButton.textContent=label;
+      copyContextMenu.hidden=false;
+      const rect=copyContextMenu.getBoundingClientRect();
+      copyContextMenu.style.left=`${Math.max(4,Math.min(event.clientX,window.innerWidth-rect.width-4))}px`;
+      copyContextMenu.style.top=`${Math.max(4,Math.min(event.clientY,window.innerHeight-rect.height-4))}px`;
+      copyContentButton.focus()
+    }
+    async function copyContextContent(){
+      const text=contextCopyText,success=contextCopySuccess;
+      try{
+        const textarea=document.createElement('textarea');
+        textarea.value=text;textarea.style.position='fixed';textarea.style.opacity='0';
+        document.body.append(textarea);
+        let copied=false;
+        try{textarea.select();copied=document.execCommand('copy')}
+        finally{textarea.remove()}
+        if(!copied){
+          if(!navigator.clipboard?.writeText)throw new Error('Copy command was rejected');
+          await navigator.clipboard.writeText(text)
+        }
+        showStatus(success)
+      }catch(error){showStatus(`Unable to copy content: ${error.message}`)}
+      closeCopyContextMenu()
     }
 
     function sessionValues(session){
@@ -231,6 +266,7 @@
         el.title=content;
         el.innerHTML=`<span class="frame-direction ${send?'send':'receive'}">${send?'→':'←'}</span><span class="frame-content">${esc(content)}</span><span class="frame-meta"><span>${esc(f.encoding)}</span><span>${f.bytes} B</span><span>${esc(time)}</span></span>`;
         el.onclick=()=>{state.frame=f;meta.textContent=`${send?'client → server':'server → client'} · ${f.encoding} · ${f.bytes} bytes`;json.textContent=JSON.stringify(f.data,null,2);renderFrames()};
+        el.oncontextmenu=event=>openCopyContextMenu(event,content,'Copy entire message','Entire message copied.');
         frames.append(el)
       }
       // Newest frames are rendered first. Keep the user's viewport anchored while
@@ -273,8 +309,15 @@
     }
 
     function stopFramePolling(){state.frameGeneration++;clearTimeout(state.framePollTimer);state.frameRequest?.abort();state.frameRequest=null}
-    function clearLoadedRequests(){state.sessionGeneration++;stopFramePolling();state.sessions=[];state.session=null;state.frames=[];state.frame=null;state.lastId='0';state.lastFrameId='-2';meta.textContent='Select a frame';json.textContent='';renderSessions();renderFrames()}
-    async function selectSession(s){stopFramePolling();state.historyRequest?.abort();state.session=s;state.frames=[];state.frame=null;state.historyLoaded=false;state.lastFrameId='-2';json.textContent='';meta.textContent=s.url;renderSessions();renderFrames();pollFrames(state.frameGeneration)}
+    function clearLoadedRequests(){state.sessionGeneration++;stopFramePolling();state.source?.deleteProcessedFeed?.();state.sessions=[];state.session=null;state.frames=[];state.frame=null;state.lastId='0';state.lastFrameId='-2';state.processedCursor='0';meta.textContent='Select a frame';json.textContent='';renderSessions();renderFrames()}
+    async function selectSession(s){
+      stopFramePolling();state.historyRequest?.abort();state.session=s;state.frames=[];state.frame=null;state.historyLoaded=false;state.lastFrameId='-2';state.processedCursor='0';json.textContent='';meta.textContent=s.url;renderSessions();renderFrames();
+      const generation=state.frameGeneration;
+      try{
+        if(state.capabilities?.processedEvents)state.processedCursor=await state.source.createProcessedFeed(s.url);
+        if(generation===state.frameGeneration)pollFrames(generation)
+      }catch(error){if(generation===state.frameGeneration)frames.innerHTML=`<div class="empty">Unable to start frame feed: ${esc(error.message)}</div>`}
+    }
     async function decode(raw){
       const r=await fetch('api/decode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({frames:raw,limits:state.limits})});
       const result=await r.json();
@@ -283,7 +326,18 @@
       return result.frames||[]
     }
     async function pollSessions(){const generation=state.sessionGeneration;try{const result=await state.source.listSessions(state.lastId);if(generation!==state.sessionGeneration)return;state.lastId=result.nextCursor||state.lastId;const incoming=result.sessions||[];if(incoming.length){const byId=new Map(state.sessions.map(s=>[s.id,s]));for(const s of incoming)byId.set(s.id,s);state.sessions=Array.from(byId.values()).sort((a,b)=>sessionValues(a).date-sessionValues(b).date||String(a.id).localeCompare(String(b.id))).slice(-500);renderSessions();state.source.pruneCache?.(state.sessions.map(s=>s.id));updateCacheStatus()}}catch(error){if(generation===state.sessionGeneration)sessionRows.innerHTML=`<div class="empty">Unable to read sessions: ${esc(error.message)}</div>`}finally{setTimeout(pollSessions,1000)}}
-    async function pollFrames(generation){if(!state.session||generation!==state.frameGeneration)return;const session=state.session;state.frameRequest=new AbortController();try{const result=await state.source.listFrames(session.id,state.lastFrameId,state.frameRequest.signal);if(generation!==state.frameGeneration||state.session?.id!==session.id)return;const raw=result.frames||[];if(raw.length){const decoded=await decode(raw);if(generation!==state.frameGeneration)return;state.lastFrameId=result.nextCursor||raw.at(-1).frameId||state.lastFrameId;if(decoded){state.source.cacheFrames?.(session.id,decoded);state.frames=state.frames.concat(decoded);renderFrames()}}}catch(error){if(error.name!=='AbortError'&&generation===state.frameGeneration)frames.innerHTML=`<div class="empty">Unable to read frames: ${esc(error.message)}`}finally{if(generation===state.frameGeneration)state.framePollTimer=setTimeout(()=>pollFrames(generation),500)}}
+    async function pollFrames(generation){if(!state.session||generation!==state.frameGeneration)return;const session=state.session;state.frameRequest=new AbortController();try{
+      if(state.capabilities?.processedEvents){
+        const result=await state.source.listProcessedEvents(state.processedCursor,state.frameRequest.signal);
+        if(generation!==state.frameGeneration||state.session?.id!==session.id)return;
+        state.processedCursor=result.nextCursor||state.processedCursor;
+        if(result.frames?.length){state.frames=state.frames.concat(result.frames);renderFrames()}
+      }else{
+        const result=await state.source.listFrames(session.id,state.lastFrameId,state.frameRequest.signal);
+        if(generation!==state.frameGeneration||state.session?.id!==session.id)return;const raw=result.frames||[];
+        if(raw.length){const decoded=await decode(raw);if(generation!==state.frameGeneration)return;state.lastFrameId=result.nextCursor||raw.at(-1).frameId||state.lastFrameId;if(decoded){state.source.cacheFrames?.(session.id,decoded);state.frames=state.frames.concat(decoded);renderFrames()}}
+      }
+    }catch(error){if(error.name!=='AbortError'&&generation===state.frameGeneration)frames.innerHTML=`<div class="empty">Unable to read frames: ${esc(error.message)}`}finally{if(generation===state.frameGeneration)state.framePollTimer=setTimeout(()=>pollFrames(generation),state.capabilities?.processedEvents?0:500)}}
     for(const button of sessions.querySelectorAll('[data-sort]'))button.onclick=()=>sortSessions(button.dataset.sort);
     applyTheme(state.theme);settingsOpen.onclick=()=>{fillSettings();settings.showModal()};
     settingsReset.onclick=()=>fillSettings(DEFAULT_LIMITS);
@@ -293,7 +347,12 @@
       state.limits={maxFrames:Number(settingsForm.elements.maxFrames.value),maxFrameBytes:mib(settingsForm.elements.maxFrameMiB.value),maxTotalBytes:mib(settingsForm.elements.maxTotalMiB.value),maxInflateBytes:mib(settingsForm.elements.maxInflateMiB.value)};
       applyTheme(settingsForm.elements.theme.value);localStorage.setItem('ws-inspector.decode-limits',JSON.stringify(state.limits));localStorage.setItem('ws-inspector.theme',state.theme);showStatus('Settings saved.')
     };
-    async function initialize(){try{const runtime=await WsInspectorSources.createSource();state.source=runtime.source;state.capabilities=runtime.capabilities;document.querySelector('.safe').textContent=runtime.capabilities.mode==='whistle'?'● passive · connections unchanged':'● standalone · imported frames only';pollSessions()}catch(error){sessionRows.innerHTML=`<div class="empty">Unable to initialize inspector: ${esc(error.message)}</div>`}}
+    async function initialize(){try{const runtime=await WsInspectorSources.createSource();state.source=runtime.source;state.capabilities=runtime.capabilities;if(runtime.capabilities.processedEvents)await state.source.initializeProcessedEvents();document.querySelector('.safe').textContent=runtime.capabilities.mode==='whistle'?'● passive · connections unchanged':'● standalone · imported frames only';pollSessions()}catch(error){sessionRows.innerHTML=`<div class="empty">Unable to initialize inspector: ${esc(error.message)}</div>`}}
+    detail.oncontextmenu=event=>{if(state.frame)openCopyContextMenu(event,JSON.stringify(state.frame.data,null,2),'Copy entire JSON','Entire JSON copied.')};
+    copyContentButton.onclick=copyContextContent;
+    document.addEventListener('pointerdown',event=>{if(!copyContextMenu.hidden&&!copyContextMenu.contains(event.target))closeCopyContextMenu()});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape')closeCopyContextMenu()});
+    window.addEventListener('blur',closeCopyContextMenu);window.addEventListener('resize',closeCopyContextMenu);
     frames.onscroll=()=>{if(frames.scrollTop<80)loadCachedHistory()};clearButton.onclick=clearLoadedRequests;sessionFilter.oninput=renderSessions;frameFilter.oninput=()=>{renderFrames();if(!compileFilter(frameFilter,frameFilterError))return;loadCachedHistory()};initialize();
   </script>
 </body>

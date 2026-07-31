@@ -1,17 +1,9 @@
 {
   "name": "whistle.ws-inspector",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Business-agnostic passive WebSocket frame decoder for Whistle",
   "main": "lib/index.js",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/derek-sz/whistle.ws-inspector.git"
-  },
-  "homepage": "https://github.com/derek-sz/whistle.ws-inspector#readme",
-  "bugs": {
-    "url": "https://github.com/derek-sz/whistle.ws-inspector/issues"
-  },
   "keywords": ["whistle", "websocket", "msgpack", "debug", "proxy"],
   "files": [
     "lib/",
@@ -31,7 +23,7 @@
   "scripts": {
     "start": "node lib/standalone.js",
     "test": "node --test",
-    "check": "node --check lib/index.js && node --check lib/decode.js && node --check lib/frame-service.js && node --check lib/http-app.js && node --check lib/session-store.js && node --check lib/standalone.js && node --check lib/ui-server.js && node --check public/source.js",
+    "check": "node --check lib/index.js && node --check lib/decode.js && node --check lib/frame-service.js && node --check lib/http-app.js && node --check lib/session-store.js && node --check lib/standalone.js && node --check lib/ui-server.js && node --check lib/processed-event-store.js && node --check lib/feed-service.js && node --check lib/whistle-passive-source.js && node --check lib/passive-collector.js && node --check public/source.js",
     "prepublishOnly": "npm test && npm run check"
   },
   "publishConfig": {

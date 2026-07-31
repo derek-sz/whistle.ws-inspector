@@ -38,7 +38,8 @@ not install an unverified certificate obtained from another machine.
 1. Open Whistle's **Plugins** view.
 2. Enable `ws-inspector`.
 3. Click **Option** beside the plugin.
-4. Keep both the target page and the Option page open while capturing traffic.
+4. Keep the target page open while capturing traffic. The Option page is required for interactive
+   inspection but processed-data feeds continue in the plugin runtime after they are created.
 
 The plugin deliberately ships an empty `rules.txt`; no Whistle rule is required.
 
@@ -66,7 +67,59 @@ data includes both hex and Base64 so it can be reconstructed without loss.
 
 An invalid regular expression is shown as an error and does not interrupt polling.
 
-## 6. A safe public-site demonstration
+## 6. Read decoded events from another local service
+
+The processed-event API exposes decoded JSON, MessagePack, text and binary summaries. It does not
+return request headers, cookies, authorization headers or raw frame Base64.
+
+First read the runtime token from the local plugin UI origin:
+
+```bash
+curl http://127.0.0.1:8899/plugin.ws-inspector/api/v1/access
+```
+
+For automation, set `WS_INSPECTOR_API_TOKEN` before starting Whistle so the token remains stable for
+that runtime.
+
+Create a generic URL-matched feed:
+
+```bash
+curl -X POST http://127.0.0.1:8899/plugin.ws-inspector/api/v1/feeds \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  --data '{
+    "sessionUrlPattern": "^wss://stream\\.example\\.test/",
+    "directions": ["server-to-client"],
+    "encodings": ["msgpack"]
+  }'
+```
+
+Save the returned feed ID and cursor, then long-poll:
+
+```bash
+curl "http://127.0.0.1:8899/plugin.ws-inspector/api/v1/feeds/<feed-id>/events?cursor=<cursor>&limit=200&waitMs=25000" \
+  -H "Authorization: Bearer <token>"
+```
+
+Process each event's `data` value and persist `nextCursor`. `continuity` is `best-effort` because
+Whistle has bounded frame retention. A consumer that falls behind the processed store receives
+`410 CURSOR_EXPIRED` with `earliestCursor`.
+
+Feed filters are transport-level only: session URL regular expression, direction and decoded
+encoding. The plugin does not interpret application message types or fields.
+
+Useful endpoints:
+
+- `GET /api/v1/feeds`
+- `GET /api/v1/feeds/:id`
+- `DELETE /api/v1/feeds/:id`
+- `GET /api/v1/health`
+- `GET /api/v1/stats`
+
+The API is intended for local consumers. Do not expose the Whistle UI or token to an untrusted
+network.
+
+## 7. A safe public-site demonstration
 
 TradingView's public BTC/USDT chart is a suitable recognizable demonstration when its terms and
 your local policies permit traffic inspection:
@@ -89,7 +142,7 @@ Websites change their transports and endpoints. If the page produces no WebSocke
 another public, logged-out real-time page; do not fabricate a capture or relabel synthetic data as
 real traffic.
 
-## 7. Standalone mode
+## 8. Standalone mode
 
 Run `npm start`, copy the random token printed by the process, and use the versioned local API:
 

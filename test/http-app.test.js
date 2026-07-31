@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 const { createHttpHandler } = require('../lib/http-app');
 const { SessionStore } = require('../lib/session-store');
+const { ProcessedEventStore } = require('../lib/processed-event-store');
+const { FeedService } = require('../lib/feed-service');
 
 async function request(handler, { method = 'GET', url = '/', body = '', headers = {} } = {}) {
   const req = Readable.from(body ? [Buffer.from(body)] : []);
@@ -46,6 +48,7 @@ test('standalone capabilities are passive and imports require a token', async ()
   const capabilities = await request(handler, { url: '/api/v1/capabilities' });
   assert.deepEqual(JSON.parse(capabilities.body), {
     mode: 'standalone', inspect: true, source: 'standalone', ingest: true,
+    processedEvents: false,
     connect: false, send: false, mock: false, replay: false
   });
   const unauthorized = await request(handler, { method: 'POST', url: '/api/v1/import', body: '{}' });
@@ -58,4 +61,46 @@ test('standalone capabilities are passive and imports require a token', async ()
   });
   assert.equal(imported.statusCode, 201);
   assert.equal(store.listFrames('s1').length, 1);
+});
+
+test('processed event feeds require authentication and return decoded data by cursor', async () => {
+  const eventStore = new ProcessedEventStore();
+  const feedService = new FeedService();
+  const handler = createHttpHandler({ eventStore, feedService, apiToken: 'local-token' });
+  const unauthorized = await request(handler, { method: 'GET', url: '/api/v1/feeds' });
+  assert.equal(unauthorized.statusCode, 401);
+  const headers = { authorization: 'Bearer local-token' };
+  const created = await request(handler, {
+    method: 'POST',
+    url: '/api/v1/feeds',
+    headers,
+    body: JSON.stringify({
+      sessionUrlPattern: '^wss://stream\\.example\\.test/',
+      directions: ['server-to-client'],
+      encodings: ['msgpack']
+    })
+  });
+  assert.equal(created.statusCode, 201);
+  const feed = JSON.parse(created.body).feed;
+  eventStore.append({
+    session: { id: 's1', url: 'wss://stream.example.test/ws' },
+    direction: 'server-to-client',
+    encoding: 'msgpack',
+    data: [1, 'value']
+  });
+  eventStore.append({
+    session: { id: 's2', url: 'wss://other.example.test/ws' },
+    direction: 'server-to-client',
+    encoding: 'msgpack',
+    data: [2, 'ignored']
+  });
+  const events = await request(handler, {
+    url: `/api/v1/feeds/${encodeURIComponent(feed.id)}/events?cursor=0`,
+    headers
+  });
+  assert.equal(events.statusCode, 200);
+  const page = JSON.parse(events.body);
+  assert.deepEqual(page.events.map((event) => event.data), [[1, 'value']]);
+  assert.equal(page.nextCursor, '2');
+  assert.equal(page.continuity, 'best-effort');
 });

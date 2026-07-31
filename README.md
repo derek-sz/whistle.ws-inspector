@@ -20,6 +20,7 @@ rewrite payloads, or install an interception rule.
 - Adjustable three-column layout, sortable session table, light/dark theme and decode limits
 - Passive operation with no host names, endpoints or business fields hard-coded
 - Optional standalone, local-only import mode for inspecting saved or synthetic frames
+- Authenticated cursor API for local services to consume decoded events
 
 ## Requirements
 
@@ -53,7 +54,7 @@ For certificate setup, proxy troubleshooting, UI controls and safe screenshot gu
 ## Install from source
 
 ```bash
-git clone https://github.com/derek-sz/whistle.ws-inspector.git
+git clone <repository-url>
 cd whistle.ws-inspector
 npm install
 npm test
@@ -102,6 +103,13 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting and the complete data
 2. The Option page reads session and frame copies through Whistle's local APIs.
 3. Raw frame copies are sent to the plugin's local decode endpoint.
 4. The UI displays structured content or a lossless binary fallback.
+
+Local services can create authenticated feeds and consume the same decoded event model through a
+cursor-based long-poll API. See the [user guide](docs/USAGE.md#6-read-decoded-events-from-another-local-service).
+
+The core does not depend on Whistle. The architecture reserves separate adapters for a future
+standalone proxy, active connections, mock servers and replay, while all active capabilities remain
+disabled in the current release.
 
 See [Architecture](docs/ARCHITECTURE.md) for component boundaries and extension contracts.
 

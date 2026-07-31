@@ -2,42 +2,129 @@
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
+## Goals
+
+The project provides one decoding and processed-event core for multiple runtime adapters. The
+current Whistle runtime is passive: it reads copies of sessions and frames already captured by
+Whistle. Future standalone proxy, connection, mock and replay capabilities can be added without
+changing the event API or coupling active traffic control to passive sessions.
+
 ## Dependency direction
 
-The inspector is organized so that decoding and application services do not depend on Whistle:
-
 ```text
-Option / standalone UI
-        |
-        v
-HTTP app + capability discovery
-        |
-        +-- frame-service --> decode
-        +-- SessionStore (standalone imports)
-
-Browser data-source adapter
-        +-- Whistle CGI (passive, read-only)
-        +-- standalone versioned API
+WhistlePassiveSource (current) ─┐
+ImportSource                    ├─> RawFrameEnvelope
+StandaloneProxySource (future) ─┘          |
+                                           v
+                                    DecodePipeline
+                                           |
+                                           v
+                                  ProcessedEventStore
+                                           |
+                         +-----------------+-----------------+
+                         v                 v                 v
+                    Feed/Cursor API    Option UI      future stream API
 ```
 
-- `lib/decode.js` is the pure binary decoding core.
-- `lib/frame-service.js` validates limits and converts batches into decoded frames.
-- `lib/http-app.js` owns explicit HTTP routing and capability discovery.
-- `lib/ui-server.js` is only the Whistle lifecycle adapter.
-- `lib/session-store.js` is an in-memory source for standalone imports and future adapters.
-- `public/source.js` hides Whistle and standalone cursor/API differences from the UI.
+Active capabilities use separate components and are disabled:
+
+```text
+future Control API
+        +-- ConnectionManager
+        +-- MockServerAdapter
+        +-- ReplayService --> ConnectionManager
+```
+
+`lib/decode.js` and `lib/frame-service.js` are source-independent. A source produces frame copies;
+the decode pipeline creates processed events; the store applies bounded retention; feeds expose
+filtered, cursor-based views to local consumers.
+
+## Common contracts
+
+A frame source implements cursor-based session and frame reads:
+
+```ts
+interface FrameSource {
+  listSessions(cursor?: string, signal?: AbortSignal): Promise<SessionPage>;
+  listFrames(sessionId: string, cursor?: string, signal?: AbortSignal): Promise<FramePage>;
+}
+```
+
+Source cursors remain opaque inside the adapter. Consumers receive store cursors instead.
+
+The stable processed event shape is:
+
+```ts
+interface ProcessedFrameEvent {
+  id: string;
+  source: string;
+  session: { id: string; url: string };
+  frameId: string;
+  capturedAt: string;
+  direction: "client-to-server" | "server-to-client";
+  encoding: string;
+  bytes: number;
+  data: unknown;
+  decodeError?: { code: string; message: string };
+}
+```
+
+The API omits raw Base64 payloads. Unknown binary data remains lossless inside `data` as hex and
+Base64 produced by the decoder.
+
+## Passive collection
+
+The Whistle adapter discovers WebSocket sessions through local read-only CGI calls. It starts a
+frame cursor only for sessions matched by at least one active feed. Full frame batches are drained
+immediately; empty reads back off. Frames are decoded independently, so one invalid payload cannot
+block the cursor. `(sessionId, frameId)` identifies a source frame.
+
+Whistle uses bounded in-memory frame retention. Passive collection is therefore best effort, not a
+packet-capture guarantee. API responses report `continuity: "best-effort"`, and an expired processed
+store cursor returns `410 CURSOR_EXPIRED` instead of silently skipping retained history.
+
+## Processed event API
+
+The local API uses bearer authentication and client-managed cursors:
+
+- `POST /api/v1/feeds`
+- `GET /api/v1/feeds`
+- `GET /api/v1/feeds/:id`
+- `DELETE /api/v1/feeds/:id`
+- `GET /api/v1/feeds/:id/events?cursor=...&limit=...&waitMs=...`
+- `GET /api/v1/health`
+- `GET /api/v1/stats`
+
+Long polling is the primary delivery mechanism. It supports restart recovery, bounded replay and
+slow consumers without coupling collection to a persistent output connection. A future SSE
+endpoint should wrap the same cursor semantics rather than become a separate data source.
+
+## Retention and backpressure
+
+The processed store is bounded by event count and serialized byte size. Consumers must persist
+`nextCursor`. If a consumer falls behind retention, it receives the earliest available cursor.
+Collection never waits for API consumers.
+
+Future standalone proxy forwarding must also remain independent from inspection:
+
+```text
+incoming frame
+  +-- forward unchanged on the network path
+  +-- enqueue a copy for decoding
+```
+
+If the inspection queue is full, the copy may be dropped with an observable gap; forwarding must
+not be delayed or modified.
 
 ## Capability model
 
-`GET /api/v1/capabilities` is the authority for UI features. Passive Whistle sessions always have
-inspection capability only. Standalone import does not imply permission to connect, send, mock or
-replay.
-
-Active capabilities are intentionally disabled in this release:
+`GET /api/v1/capabilities` is authoritative. Current Whistle mode enables inspection and processed
+events only:
 
 ```json
 {
   "inspect": true,
+  "processedEvents": true,
   "connect": false,
   "send": false,
   "mock": false,
@@ -45,26 +132,16 @@ Active capabilities are intentionally disabled in this release:
 }
 ```
 
-Future implementations must register active routes only when explicitly enabled. They must default
-to loopback, use a short-lived capability token, validate destinations against an allowlist, enforce
-connection/frame/rate/backpressure limits, and never operate on Whistle's captured passive sessions.
+Disabled active routes are not registered. Future active modes must be explicitly selected, bind
+to loopback by default, authenticate control requests, validate destinations against an allowlist,
+and enforce connection, frame, rate and backpressure limits. Captured passive sessions never gain
+send capability.
 
-## Stable extension contracts
+## Runtime boundaries
 
-A new frame source should provide cursor-based `listSessions(cursor)` and
-`listFrames(sessionId, cursor, signal)` operations and return the common session/frame fields already
-consumed by the UI. Source-specific cursors remain opaque outside the adapter.
+- Whistle runtime: passive source plus the shared decode, store and API core.
+- Standalone inspect runtime: imported frames plus the same core.
+- Future standalone proxy runtime: proxy source plus the same core.
+- Future mock and active connection runtimes: separate adapters behind explicit capabilities.
 
-Active client connections and mock servers should be separate adapters. A connection manager owns
-`connect`, `send`, and `close`; a mock server owns `start`, `publish`, and `stop`. Replay may call the
-connection manager but must not share its UI lifecycle state.
-
-## Versioned local API
-
-- `GET /api/v1/capabilities`
-- `GET /api/v1/sessions?cursor=...` (standalone)
-- `GET /api/v1/sessions/:id/frames?cursor=...` (standalone)
-- `POST /api/v1/decode`
-- `POST /api/v1/import` (standalone, bearer token required)
-
-`POST /api/decode` remains as a compatibility alias for the Whistle Option page.
+No host name, endpoint, message type or business field belongs in the core.

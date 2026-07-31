@@ -3,6 +3,27 @@
 This project follows semantic versioning. Versions used during private development were internal
 milestones and were never public releases.
 
+## 0.2.0 - 2026-07-31
+
+### Processed event feeds
+
+- Add background passive collection for sessions matched by authenticated local feeds.
+- Add a bounded processed-event store with client-managed cursors and explicit cursor-expiry errors.
+- Add feed creation, listing, deletion, long polling, health and statistics endpoints.
+- Return decoded JSON, MessagePack, text and binary summaries without raw request headers or raw
+  frame Base64.
+- Make the Option UI consume the same processed-event path while keeping connections unchanged.
+- Add context-menu copy actions for complete frame messages and formatted detail JSON.
+
+### Architecture and safety
+
+- Define source-independent frame and processed-event contracts.
+- Keep future standalone proxy, active connection, mock and replay adapters behind disabled
+  capabilities.
+- Preserve passive Whistle operation with no interception or forwarding rule.
+- Add bearer authentication, bounded filters, request limits and best-effort continuity metadata.
+- Replace environment-specific documentation examples with synthetic reserved-domain examples.
+
 ## 0.1.0 - 2026-07-17
 
 First public release.

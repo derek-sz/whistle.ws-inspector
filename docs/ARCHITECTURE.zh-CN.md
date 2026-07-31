@@ -2,41 +2,123 @@
 
 [English](ARCHITECTURE.md) | [简体中文](ARCHITECTURE.zh-CN.md)
 
+## 目标
+
+项目通过统一的解码与 processed-event 核心支持不同运行 adapter。当前 Whistle runtime
+保持被动：只读取 Whistle 已捕获的 session 和 frame 副本。未来可以增加独立 proxy、主动连接、
+mock 和 replay，同时不改变 event API，也不把主动流量控制耦合到被动 session。
+
 ## 依赖方向
 
-检查器的解码和应用服务不依赖 Whistle：
-
 ```text
-Option / 独立 UI
-        |
-        v
-HTTP 应用 + 能力发现
-        |
-        +-- frame-service --> decode
-        +-- SessionStore（独立导入）
-
-浏览器数据源适配器
-        +-- Whistle CGI（被动、只读）
-        +-- 独立模式版本化 API
+WhistlePassiveSource（当前）──┐
+ImportSource                  ├─> RawFrameEnvelope
+StandaloneProxySource（未来）─┘          |
+                                         v
+                                  DecodePipeline
+                                         |
+                                         v
+                                ProcessedEventStore
+                                         |
+                       +-----------------+-----------------+
+                       v                 v                 v
+                  Feed/Cursor API    Option UI       未来 stream API
 ```
 
-- `lib/decode.js`：纯二进制解码核心。
-- `lib/frame-service.js`：校验限制并将批次转换为已解码帧。
-- `lib/http-app.js`：负责显式 HTTP 路由和能力发现。
-- `lib/ui-server.js`：仅适配 Whistle `uiServer` 生命周期。
-- `lib/session-store.js`：为独立导入和未来适配器提供内存数据源。
-- `public/source.js`：向 UI 隐藏 Whistle 与独立模式的游标/API 差异。
+主动能力使用独立组件，并且当前禁用：
 
-## 能力模型
+```text
+未来 Control API
+        +-- ConnectionManager
+        +-- MockServerAdapter
+        +-- ReplayService --> ConnectionManager
+```
 
-`GET /api/v1/capabilities` 是 UI 功能的权威来源。被动 Whistle 会话始终只有检查能力；
-独立导入也不代表允许连接、发送、mock 或重放。
+`lib/decode.js` 和 `lib/frame-service.js` 不依赖数据来源。Source 只产生 frame 副本；解码管线
+生成 processed event；store 负责有界保留；feed 为本机消费者提供带 cursor 的过滤视图。
 
-当前版本明确禁用主动能力：
+## 通用契约
+
+Frame source 提供基于 cursor 的 session 和 frame 读取：
+
+```ts
+interface FrameSource {
+  listSessions(cursor?: string, signal?: AbortSignal): Promise<SessionPage>;
+  listFrames(sessionId: string, cursor?: string, signal?: AbortSignal): Promise<FramePage>;
+}
+```
+
+来源 cursor 只在 adapter 内部使用。消费者读取的是 processed store cursor。
+
+统一 processed event：
+
+```ts
+interface ProcessedFrameEvent {
+  id: string;
+  source: string;
+  session: { id: string; url: string };
+  frameId: string;
+  capturedAt: string;
+  direction: "client-to-server" | "server-to-client";
+  encoding: string;
+  bytes: number;
+  data: unknown;
+  decodeError?: { code: string; message: string };
+}
+```
+
+API 不返回原始 Base64 payload。未知 binary 仍通过 decoder 在 `data` 中提供可无损恢复的
+hex 和 Base64。
+
+## 被动采集
+
+Whistle adapter 通过本机只读 CGI 发现 WebSocket session。只有至少被一个 active feed 匹配的
+session 才会启动 frame cursor。满批次立即继续读取，空结果退避。每个 frame 独立解码，单个
+无效 payload 不会阻塞 cursor。`(sessionId, frameId)` 标识来源 frame。
+
+Whistle 的内存 frame 保留有上限，因此被动采集是 best effort，不是 packet capture 级别的
+无损保证。API 返回 `continuity: "best-effort"`；processed store cursor 过期时返回
+`410 CURSOR_EXPIRED`，不会静默跳过历史。
+
+## Processed Event API
+
+本机 API 使用 Bearer 认证和调用方持有的 cursor：
+
+- `POST /api/v1/feeds`
+- `GET /api/v1/feeds`
+- `GET /api/v1/feeds/:id`
+- `DELETE /api/v1/feeds/:id`
+- `GET /api/v1/feeds/:id/events?cursor=...&limit=...&waitMs=...`
+- `GET /api/v1/health`
+- `GET /api/v1/stats`
+
+Long polling 是主要传输方式。它支持重启续读、有限 replay 和慢消费者，且不会让采集依赖
+持续输出连接。未来 SSE 只能包装同一套 cursor 语义，不应成为另一份数据源。
+
+## 保留与背压
+
+Processed store 同时受 event 数量和序列化字节数限制。消费者必须保存 `nextCursor`。
+消费者落后于保留窗口时，接口返回当前最早 cursor。采集不会等待 API 消费者。
+
+未来独立 proxy 的转发也必须与检查解耦：
+
+```text
+incoming frame
+  +-- 在网络路径中原样转发
+  +-- 复制一份进入解码队列
+```
+
+检查队列满时可以丢弃副本并产生可观测 gap，但不得延迟或修改网络转发。
+
+## Capability 模型
+
+`GET /api/v1/capabilities` 是能力权威来源。当前 Whistle mode 只启用 inspect 和 processed
+events：
 
 ```json
 {
   "inspect": true,
+  "processedEvents": true,
   "connect": false,
   "send": false,
   "mock": false,
@@ -44,26 +126,15 @@ HTTP 应用 + 能力发现
 }
 ```
 
-未来只有在显式启用时才能注册主动路由。它们必须默认只监听回环地址，使用短期能力 token，
-按 allowlist 校验目标，限制连接数、帧大小、速率和背压，并且不得作用于 Whistle 已捕获的被动
-会话。
+禁用的主动 route 不注册。未来主动 mode 必须显式选择，默认只绑定 loopback，对控制请求
+进行认证，通过 allowlist 校验目标，并限制连接数、frame 大小、速率和背压。被动捕获的
+session 永远不获得 send 能力。
 
-## 稳定扩展契约
+## Runtime 边界
 
-新的帧数据源应实现基于游标的 `listSessions(cursor)` 和
-`listFrames(sessionId, cursor, signal)`，并返回 UI 已使用的通用会话/帧字段。数据源专用游标
-在适配器之外始终视为不透明值。
+- Whistle runtime：被动 source 加统一解码、store 和 API 核心。
+- Standalone inspect runtime：imported frame 加同一核心。
+- 未来 standalone proxy runtime：proxy source 加同一核心。
+- 未来 mock 与主动连接 runtime：位于显式 capability 后的独立 adapter。
 
-主动客户端连接和 mock 服务应使用独立适配器：connection manager 负责 `connect`、`send`
-和 `close`；mock server 负责 `start`、`publish` 和 `stop`。Replay 可以调用 connection
-manager，但不得共享它的 UI 生命周期状态。
-
-## 版本化本地 API
-
-- `GET /api/v1/capabilities`
-- `GET /api/v1/sessions?cursor=...`（独立模式）
-- `GET /api/v1/sessions/:id/frames?cursor=...`（独立模式）
-- `POST /api/v1/decode`
-- `POST /api/v1/import`（独立模式，要求 bearer token）
-
-`POST /api/decode` 继续作为 Whistle Option 页面的兼容别名。
+核心中不得出现 host、endpoint、message type 或业务字段。

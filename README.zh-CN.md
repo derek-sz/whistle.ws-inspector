@@ -18,6 +18,7 @@ Whistle 已经捕获的帧，并在插件 Option 页面中展示 JSON、MessageP
 - 三栏宽度可调、会话表格可排序、支持明暗主题和解码资源限制
 - 不硬编码站点、接口或业务字段
 - 提供仅本地导入的独立模式，用于查看已保存或合成的帧
+- 提供带认证和 cursor 的本地 API，供其他服务读取解码事件
 
 ## 环境要求
 
@@ -50,7 +51,7 @@ Whistle 原生 **Frames** 面板仍可能显示二进制摘要，这是预期行
 ## 从源码安装
 
 ```bash
-git clone https://github.com/derek-sz/whistle.ws-inspector.git
+git clone <repository-url>
 cd whistle.ws-inspector
 npm install
 npm test
@@ -98,7 +99,13 @@ Option 页面会按原样展示完整 WebSocket URL 和帧内容。数据只在�
 3. 原始帧副本发送到插件本地解码接口。
 4. UI 展示结构化内容或可无损还原的二进制 fallback。
 
-组件边界和扩展契约见[架构文档](docs/ARCHITECTURE.md)。
+其他本机服务可以创建带认证的 feed，通过 cursor long-poll API 读取同一种解码 event。
+具体用法见[中文使用指南](docs/USAGE.zh-CN.md#6-让其他本机服务读取解码事件)。
+
+核心不依赖 Whistle。架构为未来独立 proxy、主动连接、mock server 和 replay 保留了独立
+adapter，但当前版本仍禁用所有主动能力。
+
+组件边界和扩展契约见[架构文档](docs/ARCHITECTURE.zh-CN.md)。
 
 ## 开发
 

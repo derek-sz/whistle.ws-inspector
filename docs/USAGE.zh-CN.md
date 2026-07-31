@@ -36,7 +36,8 @@ w2 restart -p 8899
 1. 打开 Whistle 的 **Plugins** 页面。
 2. 启用 `ws-inspector`。
 3. 点击插件旁的 **Option**。
-4. 抓包时同时保持目标页面和 Option 页面打开。
+4. 抓包时保持目标页面打开。交互检查需要 Option 页面；创建 processed-data feed 后，关闭
+   Option 页面不会停止插件 runtime 中的 feed。
 
 插件发布物中的 `rules.txt` 有意保持为空，不需要配置 Whistle 规则。
 
@@ -63,7 +64,58 @@ w2 restart -p 8899
 
 无效正则会显示错误，但不会中断轮询。
 
-## 6. 使用公开网站制作安全示例
+## 6. 让其他本机服务读取解码事件
+
+Processed-event API 输出已经解码的 JSON、MessagePack、text 和 binary summary，不返回
+请求 header、Cookie、Authorization 或原始 frame Base64。
+
+先从本机插件 UI origin 读取 runtime token：
+
+```bash
+curl http://127.0.0.1:8899/plugin.ws-inspector/api/v1/access
+```
+
+自动化环境可以在启动 Whistle 前设置 `WS_INSPECTOR_API_TOKEN`，使同一次 runtime 使用稳定
+token。
+
+创建按 URL 匹配的通用 feed：
+
+```bash
+curl -X POST http://127.0.0.1:8899/plugin.ws-inspector/api/v1/feeds \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  --data '{
+    "sessionUrlPattern": "^wss://stream\\.example\\.test/",
+    "directions": ["server-to-client"],
+    "encodings": ["msgpack"]
+  }'
+```
+
+保存返回的 feed ID 和 cursor，然后进行 long polling：
+
+```bash
+curl "http://127.0.0.1:8899/plugin.ws-inspector/api/v1/feeds/<feed-id>/events?cursor=<cursor>&limit=200&waitMs=25000" \
+  -H "Authorization: Bearer <token>"
+```
+
+调用方直接处理每个 event 的 `data`，并持久化 `nextCursor`。由于 Whistle 的 frame 保留有
+上限，`continuity` 为 `best-effort`。消费者落后于 processed store 保留窗口时，接口返回
+`410 CURSOR_EXPIRED` 和 `earliestCursor`。
+
+Feed 只支持传输层过滤：session URL 正则、方向和解码 encoding。插件不会解释应用 message
+type 或业务字段。
+
+常用接口：
+
+- `GET /api/v1/feeds`
+- `GET /api/v1/feeds/:id`
+- `DELETE /api/v1/feeds/:id`
+- `GET /api/v1/health`
+- `GET /api/v1/stats`
+
+该 API 只面向本机消费者。不要把 Whistle UI 或 token 暴露到不受信任的网络。
+
+## 7. 使用公开网站制作安全示例
 
 在网站条款和本地政策允许检查流量的前提下，可以使用 TradingView 的公开 BTC/USDT 图表
 作为容易识别的演示页面：
@@ -84,7 +136,7 @@ https://www.tradingview.com/chart/?symbol=BINANCE%3ABTCUSDT
 网站可能随时更换传输方式和接口。如果页面没有产生 WebSocket，请换另一个公开、未登录的实时
 页面；不得伪造抓包结果，也不得把合成数据标成真实流量。
 
-## 7. 独立模式
+## 8. 独立模式
 
 运行 `npm start`，复制进程输出的随机 token，然后使用版本化本地 API：
 

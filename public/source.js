@@ -2,6 +2,10 @@
 
 (function exposeSources(global) {
   class WhistleSource {
+    constructor() {
+      this.apiToken = null;
+      this.feedId = null;
+    }
     async listSessions(cursor) {
       const url = `/cgi-bin/get-data?startTime=${encodeURIComponent(cursor)}&count=200&dumpCount=${cursor === '0' ? 200 : 0}`;
       const result = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' }).then((response) => response.json());
@@ -30,6 +34,55 @@
     }
     async cacheStats() {
       return fetch('api/v1/cache/stats', { cache: 'no-store' }).then((response) => response.json());
+    }
+    async initializeProcessedEvents() {
+      const access = await fetch('api/v1/access', { cache: 'no-store' }).then((response) => response.json());
+      this.apiToken = access.token;
+    }
+    async createProcessedFeed(sessionUrl, signal) {
+      await this.deleteProcessedFeed();
+      const escaped = String(sessionUrl).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const response = await fetch('api/v1/feeds', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${this.apiToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionUrlPattern: `^${escaped}$` }),
+        signal
+      });
+      if (!response.ok) throw new Error('Unable to create processed event feed');
+      const result = await response.json();
+      this.feedId = result.feed.id;
+      return result.cursor || '0';
+    }
+    async listProcessedEvents(cursor, signal) {
+      const response = await fetch(`api/v1/feeds/${encodeURIComponent(this.feedId)}/events?cursor=${encodeURIComponent(cursor)}&limit=200&waitMs=1000`, {
+        cache: 'no-store',
+        headers: { authorization: `Bearer ${this.apiToken}` },
+        signal
+      });
+      if (!response.ok) throw new Error(`Unable to read processed events (${response.status})`);
+      const result = await response.json();
+      return {
+        frames: (result.events || []).map((event) => ({
+          frameId: event.frameId,
+          isClient: event.direction === 'client-to-server',
+          bytes: event.bytes,
+          encoding: event.encoding,
+          data: event.data,
+          decodeError: event.decodeError
+        })),
+        nextCursor: result.nextCursor || cursor
+      };
+    }
+    async deleteProcessedFeed() {
+      if (!this.feedId || !this.apiToken) return;
+      const feedId = this.feedId;
+      this.feedId = null;
+      try {
+        await fetch(`api/v1/feeds/${encodeURIComponent(feedId)}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${this.apiToken}` }
+        });
+      } catch {}
     }
   }
 
