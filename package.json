@@ -1,6 +1,6 @@
 {
   "name": "whistle.ws-inspector",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Business-agnostic passive WebSocket frame decoder for Whistle",
   "main": "lib/index.js",
   "license": "MIT",
@@ -12,6 +12,10 @@
     "docs/ARCHITECTURE.zh-CN.md",
     "docs/USAGE.md",
     "docs/USAGE.zh-CN.md",
+    "docs/API.md",
+    "docs/API.zh-CN.md",
+    "docs/DEVELOPMENT.md",
+    "docs/DEVELOPMENT.zh-CN.md",
     "docs/EXAMPLES.md",
     "docs/EXAMPLES.zh-CN.md",
     "rules.txt",

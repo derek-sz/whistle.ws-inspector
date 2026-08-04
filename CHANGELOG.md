@@ -3,6 +3,15 @@
 This project follows semantic versioning. Versions used during private development were internal
 milestones and were never public releases.
 
+## 0.2.1 - 2026-08-04
+
+### Documentation
+
+- Restructure the README around a short, verifiable first-run path for new developers.
+- Separate everyday usage, decoded-event API integration and source development into focused guides.
+- Add explicit success checks and troubleshooting for installation, missing sessions and version mismatches.
+- Keep the English and Simplified Chinese documentation structures aligned.
+
 ## 0.2.0 - 2026-07-31
 
 ### Processed event feeds
