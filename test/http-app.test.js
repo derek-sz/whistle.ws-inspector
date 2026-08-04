@@ -7,6 +7,7 @@ const { createHttpHandler } = require('../lib/http-app');
 const { SessionStore } = require('../lib/session-store');
 const { ProcessedEventStore } = require('../lib/processed-event-store');
 const { FeedService } = require('../lib/feed-service');
+const { MockRuntime } = require('../lib/mock-runtime');
 
 async function request(handler, { method = 'GET', url = '/', body = '', headers = {} } = {}) {
   const req = Readable.from(body ? [Buffer.from(body)] : []);
@@ -103,4 +104,27 @@ test('processed event feeds require authentication and return decoded data by cu
   assert.deepEqual(page.events.map((event) => event.data), [[1, 'value']]);
   assert.equal(page.nextCursor, '2');
   assert.equal(page.continuity, 'best-effort');
+});
+
+test('active mock routes require authentication and validate scenario documents', async () => {
+  const mockRuntime = new MockRuntime({ enabled: true, allowedTargets: ['^wss://stream\\.example\\.test/'] });
+  const handler = createHttpHandler({ mode: 'whistle', apiToken: 'mock-token', mockRuntime });
+  const capabilities = JSON.parse((await request(handler, { url: '/api/v1/capabilities' })).body);
+  assert.equal(capabilities.mock, true);
+  assert.deepEqual(capabilities.mockRuntime.schedules, ['fixed-rate', 'ramp']);
+  assert.equal((await request(handler, { url: '/api/v1/mock/connections' })).statusCode, 401);
+  const headers = { authorization: 'Bearer mock-token', 'content-type': 'application/json' };
+  const document = {
+    apiVersion: 'ws-inspector.io/mock/v1alpha1', kind: 'WebSocketMockScenario', metadata: { name: 'api-test' },
+    spec: {
+      target: { url: { regex: '^wss://stream\\.example\\.test/socket$' } }, mode: 'augment', codecs: { json: { frame: 'text', encode: [{ type: 'json' }] } },
+      flows: [{ id: 'reply', on: 'frame.client', do: [{ emit: { direction: 'server-to-client', codec: 'json', data: { object: { ok: { const: true } } } } }] }]
+    }
+  };
+  const validated = await request(handler, { method: 'POST', url: '/api/v1/mock/scenarios/validate', headers, body: JSON.stringify(document) });
+  assert.equal(validated.statusCode, 200);
+  assert.equal(JSON.parse(validated.body).valid, true);
+  const created = await request(handler, { method: 'POST', url: '/api/v1/mock/scenarios', headers, body: JSON.stringify(document) });
+  assert.equal(created.statusCode, 201);
+  assert.equal(JSON.parse(created.body).scenario.metadata.name, 'api-test');
 });

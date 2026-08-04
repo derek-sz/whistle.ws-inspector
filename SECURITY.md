@@ -27,3 +27,17 @@ by restarting the runtime or setting a new `WS_INSPECTOR_API_TOKEN`.
 Standalone mode binds to loopback by default. Its import endpoint requires the random bearer token
 printed at startup and stores imported frames in memory only. It does not enable outbound WebSocket
 connections, frame sending, replay or mock servers.
+
+## Opt-in active mock boundary
+
+Version 0.3 includes active WebSocket pipe hooks, but they are inert unless
+`WS_INSPECTOR_ENABLE_MOCK=1` is set and a user-created `pipe://ws-inspector` rule matches the target.
+The runtime also requires `WS_INSPECTOR_MOCK_ALLOWLIST`; every run checks the attached connection URL
+against it. Destructive modes and actions require the separate
+`WS_INSPECTOR_ALLOW_DESTRUCTIVE_MOCK=1` flag.
+
+Active control routes use the same local bearer authentication as processed-event feeds. Keep Whistle
+and the plugin UI on a trusted loopback environment, scope both the allowlist and Whistle rule narrowly,
+and stop active runs before switching environments. Rules cannot read request headers, cookies,
+authorization, browser storage, files, processes or arbitrary network resources. LLM integration is an
+authoring workflow only; redact samples and review any data before sending it to an external model.

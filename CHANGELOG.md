@@ -3,6 +3,22 @@
 This project follows semantic versioning. Versions used during private development were internal
 milestones and were never public releases.
 
+## 0.3.0 - 2026-08-04
+
+### Opt-in active mock runtime
+
+- Add explicitly enabled Whistle WebSocket request/response pipe adapters while preserving passive defaults.
+- Add active connection discovery, one-shot two-way injection, scenario revisions and run lifecycle APIs.
+- Add deterministic flow expressions, connection state, JSON/MessagePack/compression encoding and rate profiles.
+- Add target allowlists, destructive-action gates, resource limits and fail-open traffic handling.
+- Add an Active Mock Option workspace for rules, connections, injection, runs and metrics.
+
+### Rules and LLM authoring
+
+- Publish the versioned `ws-inspector.io/mock/v1alpha1` rule specification in English and Chinese.
+- Publish LLM authoring contracts, copyable prompts, test-case envelopes and JSON Patch repair guidance.
+- Add automated tests for codecs, deterministic expressions, rule safety, transparent forwarding and two-way injection.
+
 ## 0.2.1 - 2026-08-04
 
 ### Documentation

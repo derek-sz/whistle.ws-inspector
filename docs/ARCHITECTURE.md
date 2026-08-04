@@ -26,13 +26,14 @@ StandaloneProxySource (future) ─┘          |
                     Feed/Cursor API    Option UI      future stream API
 ```
 
-Active capabilities use separate components and are disabled:
+Active capabilities use separate components and remain disabled unless explicitly configured:
 
 ```text
-future Control API
-        +-- ConnectionManager
-        +-- MockServerAdapter
-        +-- ReplayService --> ConnectionManager
+Mock Control API
+        +-- ActiveConnectionAdapter (Whistle wsReqRead/wsResRead pipes)
+        +-- Scenario compiler and deterministic VM
+        +-- Codec registry and scheduler
+        +-- Connection/run store and metrics
 ```
 
 `lib/decode.js` and `lib/frame-service.js` are source-independent. A source produces frame copies;
@@ -132,16 +133,18 @@ events only:
 }
 ```
 
-Disabled active routes are not registered. Future active modes must be explicitly selected, bind
+Disabled active hooks do not mutate traffic. Active mode must be explicitly selected, bind
 to loopback by default, authenticate control requests, validate destinations against an allowlist,
 and enforce connection, frame, rate and backpressure limits. Captured passive sessions never gain
-send capability.
+send capability. Version 0.3 enables mock routes only when `WS_INSPECTOR_ENABLE_MOCK=1`; target
+connections must also match the runtime allowlist and an explicit Whistle `pipe://ws-inspector` rule
+from their handshake.
 
 ## Runtime boundaries
 
 - Whistle runtime: passive source plus the shared decode, store and API core.
 - Standalone inspect runtime: imported frames plus the same core.
 - Future standalone proxy runtime: proxy source plus the same core.
-- Future mock and active connection runtimes: separate adapters behind explicit capabilities.
+- Opt-in mock runtime: separate Whistle pipe adapters behind explicit capabilities and target allowlists.
 
 No host name, endpoint, message type or business field belongs in the core.

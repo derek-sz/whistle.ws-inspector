@@ -1,7 +1,7 @@
 {
   "name": "whistle.ws-inspector",
-  "version": "0.2.1",
-  "description": "Business-agnostic passive WebSocket frame decoder for Whistle",
+  "version": "0.3.0",
+  "description": "Passive WebSocket inspection and opt-in declarative mock scenarios for Whistle",
   "main": "lib/index.js",
   "license": "MIT",
   "keywords": ["whistle", "websocket", "msgpack", "debug", "proxy"],
@@ -18,6 +18,10 @@
     "docs/DEVELOPMENT.zh-CN.md",
     "docs/EXAMPLES.md",
     "docs/EXAMPLES.zh-CN.md",
+    "docs/MOCK_RULES.md",
+    "docs/MOCK_RULES.zh-CN.md",
+    "docs/LLM_MOCK_AUTHORING.md",
+    "docs/LLM_MOCK_AUTHORING.zh-CN.md",
     "rules.txt",
     "README.md",
     "README.zh-CN.md",
@@ -27,7 +31,7 @@
   "scripts": {
     "start": "node lib/standalone.js",
     "test": "node --test",
-    "check": "node --check lib/index.js && node --check lib/decode.js && node --check lib/frame-service.js && node --check lib/http-app.js && node --check lib/session-store.js && node --check lib/standalone.js && node --check lib/ui-server.js && node --check lib/processed-event-store.js && node --check lib/feed-service.js && node --check lib/whistle-passive-source.js && node --check lib/passive-collector.js && node --check public/source.js",
+    "check": "node --check lib/index.js && node --check lib/decode.js && node --check lib/frame-service.js && node --check lib/http-app.js && node --check lib/session-store.js && node --check lib/standalone.js && node --check lib/ui-server.js && node --check lib/processed-event-store.js && node --check lib/feed-service.js && node --check lib/whistle-passive-source.js && node --check lib/passive-collector.js && node --check lib/mock-expression.js && node --check lib/mock-codec.js && node --check lib/mock-scenario.js && node --check lib/mock-runtime.js && node --check lib/mock-pipe.js && node --check public/source.js && node --check public/mock.js",
     "prepublishOnly": "npm test && npm run check"
   },
   "publishConfig": {

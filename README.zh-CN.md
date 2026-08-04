@@ -6,7 +6,8 @@
 已经捕获的帧，并在插件 Option 页面中显示可读的 JSON、MessagePack、UTF-8 文本、压缩内容，
 或可无损还原的二进制摘要。
 
-插件不会建立 WebSocket 连接、转发或修改帧，也不需要配置拦截规则。
+默认运行模式不会建立 WebSocket 连接、转发或修改帧，也不需要配置拦截规则。0.3 版本另外提供
+需要显式开启并受 allowlist 限制的 Active Mock Runtime；安装或升级不会自动启用它。
 
 ## 功能
 
@@ -16,6 +17,8 @@
 - 显示帧方向、时间、字节数和编码
 - 支持会话和帧内容过滤、栏宽调整、排序和明暗主题
 - 提供独立导入模式和带认证的本地解码事件 API
+- 可选运行声明式、可复现的双向 Mock 场景和性能 Profile
+- 提供适合配置文件与 LLM 辅助生成的规则规范
 
 ## 快速开始
 
@@ -56,6 +59,8 @@ w2 restart -p 8899
 - [解码事件 API](docs/API.zh-CN.md)：让其他本机服务通过 Feed 和 Cursor 读取解码结果
 - [开发指南](docs/DEVELOPMENT.zh-CN.md)：项目结构、测试、本地安装和贡献流程
 - [架构说明](docs/ARCHITECTURE.zh-CN.md)：被动读取的数据流与扩展边界
+- [Mock 规则规范](docs/MOCK_RULES.zh-CN.md)：双向注入、状态、编码、调度和控制 API
+- [LLM Mock 生成指南](docs/LLM_MOCK_AUTHORING.zh-CN.md)：根据需求和脱敏样本生成可校验规则
 
 ## 隐私与安全
 

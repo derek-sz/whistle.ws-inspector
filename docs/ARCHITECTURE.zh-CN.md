@@ -25,13 +25,14 @@ StandaloneProxySource（未来）─┘          |
                   Feed/Cursor API    Option UI       未来 stream API
 ```
 
-主动能力使用独立组件，并且当前禁用：
+主动能力使用独立组件，只有显式配置后才启用：
 
 ```text
-未来 Control API
-        +-- ConnectionManager
-        +-- MockServerAdapter
-        +-- ReplayService --> ConnectionManager
+Mock Control API
+        +-- ActiveConnectionAdapter（Whistle wsReqRead/wsResRead pipe）
+        +-- Scenario compiler 与确定性 VM
+        +-- Codec registry 与 scheduler
+        +-- Connection/run store 与 metrics
 ```
 
 `lib/decode.js` 和 `lib/frame-service.js` 不依赖数据来源。Source 只产生 frame 副本；解码管线
@@ -126,15 +127,17 @@ events：
 }
 ```
 
-禁用的主动 route 不注册。未来主动 mode 必须显式选择，默认只绑定 loopback，对控制请求
+禁用的主动 hook 不修改流量。主动 mode 必须显式选择，默认只绑定 loopback，对控制请求
 进行认证，通过 allowlist 校验目标，并限制连接数、frame 大小、速率和背压。被动捕获的
-session 永远不获得 send 能力。
+session 永远不获得 send 能力。0.3 只有在 `WS_INSPECTOR_ENABLE_MOCK=1` 时启用 Mock route；
+目标连接还必须从握手开始同时命中 runtime allowlist 和用户显式配置的 Whistle
+`pipe://ws-inspector` 规则。
 
 ## Runtime 边界
 
 - Whistle runtime：被动 source 加统一解码、store 和 API 核心。
 - Standalone inspect runtime：imported frame 加同一核心。
 - 未来 standalone proxy runtime：proxy source 加同一核心。
-- 未来 mock 与主动连接 runtime：位于显式 capability 后的独立 adapter。
+- 可选 Mock Runtime：位于显式 capability、目标 allowlist 和 Whistle pipe 规则后的独立 adapter。
 
 核心中不得出现 host、endpoint、message type 或业务字段。

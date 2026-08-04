@@ -6,8 +6,9 @@ A passive WebSocket frame inspector for [Whistle](https://wproxy.org/whistle/). 
 already captured by Whistle and displays readable JSON, MessagePack, UTF-8 text, compressed data,
 or a lossless binary summary in the plugin's Option page.
 
-The plugin does not create WebSocket connections, forward or modify frames, or require an
-interception rule.
+The default runtime does not create WebSocket connections, forward or modify frames, or require an
+interception rule. Version 0.3 also provides an explicitly enabled, allowlisted Active Mock runtime;
+installing or upgrading never enables it automatically.
 
 ## Features
 
@@ -17,6 +18,8 @@ interception rule.
 - Displays frame direction, time, byte length, and encoding
 - Filters sessions and decoded content; supports resizing, sorting, and light/dark themes
 - Includes a standalone import mode and an authenticated local decoded-event API
+- Optionally runs declarative, deterministic two-way mock scenarios and load profiles
+- Includes a rule specification designed for configuration files and LLM-assisted authoring
 
 ## Quick start
 
@@ -58,6 +61,8 @@ w2 restart -p 8899
 - [Decoded-event API](docs/API.md): consume decoded results from another local service with feeds and cursors
 - [Development guide](docs/DEVELOPMENT.md): project structure, tests, local installation, and contributions
 - [Architecture](docs/ARCHITECTURE.md): passive data flow and extension boundaries
+- [Mock rule specification](docs/MOCK_RULES.md): opt-in two-way injection, state, codecs, scheduling and API
+- [LLM mock authoring](docs/LLM_MOCK_AUTHORING.md): generate validated rules from requirements and redacted samples
 
 ## Privacy and safety
 
