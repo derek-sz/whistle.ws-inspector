@@ -3,6 +3,30 @@
 This project follows semantic versioning. Versions used during private development were internal
 milestones and were never public releases.
 
+## 0.5.0 - 2026-08-21
+
+### Generic Mock Platform
+
+- Add project, WebSocket driver and Mock App contracts without site-specific fields or message types.
+- Support a small JSON mode for echo, static replies and configurable fixed-rate output.
+- Support explicitly loaded trusted local code apps with controlled connection, state, fixture and action APIs.
+- Add bounded scheduling, pause/resume/reload, validated hard limits, backpressure and aggregate/per-connection metrics.
+- Add an authenticated loopback control API and Projects/Connections management UI.
+- Keep protocol-specific code and fixtures in their consuming application repositories.
+
+## 0.4.0 - 2026-08-04
+
+### MCP integration
+
+- Add a local stdio MCP server for capability discovery, bounded decoded-event reads and explicit
+  Active Mock authoring and control.
+- Publish Mock rule, LLM authoring and decoded-event documentation as MCP resources, plus a safe
+  scenario-authoring prompt.
+- Add compile-time synthetic test cases, stable hashes and atomic expected-hash checks for scenario
+  updates.
+- Refresh automatically discovered runtime tokens once after a Whistle restart and bound HTTP waits.
+- Limit MCP event pages by event count and serialized bytes, with explicit oversized-data omission.
+
 ## 0.3.0 - 2026-08-04
 
 ### Opt-in active mock runtime

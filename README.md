@@ -8,7 +8,8 @@ or a lossless binary summary in the plugin's Option page.
 
 The default runtime does not create WebSocket connections, forward or modify frames, or require an
 interception rule. Version 0.3 also provides an explicitly enabled, allowlisted Active Mock runtime;
-installing or upgrading never enables it automatically.
+installing or upgrading never enables it automatically. Version 0.4 adds the local MCP adapter.
+Version 0.5 adds an independent local Mock Platform for simple fixed-rate projects and trusted code apps.
 
 ## Features
 
@@ -20,6 +21,8 @@ installing or upgrading never enables it automatically.
 - Includes a standalone import mode and an authenticated local decoded-event API
 - Optionally runs declarative, deterministic two-way mock scenarios and load profiles
 - Includes a rule specification designed for configuration files and LLM-assisted authoring
+- Provides a local MCP stdio server for LLM-safe event reading, scenario authoring, validation and explicit Mock control
+- Runs business-agnostic WebSocket Mock projects using either small JSON configurations or local code apps
 
 ## Quick start
 
@@ -47,7 +50,7 @@ See the [user guide](docs/USAGE.md) for proxy setup, HTTPS certificates, UI cont
 ## Install from source
 
 ```bash
-git clone https://github.com/derek-sz/whistle.ws-inspector.git
+git clone https://github.com/OWNER/whistle.ws-inspector.git
 cd whistle.ws-inspector
 npm install
 npm test
@@ -63,6 +66,8 @@ w2 restart -p 8899
 - [Architecture](docs/ARCHITECTURE.md): passive data flow and extension boundaries
 - [Mock rule specification](docs/MOCK_RULES.md): opt-in two-way injection, state, codecs, scheduling and API
 - [LLM mock authoring](docs/LLM_MOCK_AUTHORING.md): generate validated rules from requirements and redacted samples
+- [MCP integration](docs/MCP.md): connect an LLM client for passive reads and opt-in Mock authoring/control
+- [Mock Platform](docs/MOCK_PLATFORM.md): own local WebSocket endpoints with simple rate configuration or custom code
 
 ## Privacy and safety
 

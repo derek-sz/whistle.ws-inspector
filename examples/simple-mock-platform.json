@@ -1,0 +1,31 @@
+{
+  "control": { "host": "127.0.0.1", "port": 8897 },
+  "projects": [
+    {
+      "id": "example-stream",
+      "name": "Example fixed-rate stream",
+      "autostart": true,
+      "driver": {
+        "type": "websocket-server",
+        "host": "127.0.0.1",
+        "port": 8896,
+        "paths": ["/stream"]
+      },
+      "logic": {
+        "type": "simple",
+        "message": { "mode": "echo" },
+        "onConnect": { "type": "connected" },
+        "jobs": [
+          {
+            "id": "updates",
+            "scope": "connection",
+            "intervalMs": 1000,
+            "maxCatchUpTicks": 1,
+            "payload": { "type": "update", "sequence": 0 },
+            "sequenceField": "sequence"
+          }
+        ]
+      }
+    }
+  ]
+}

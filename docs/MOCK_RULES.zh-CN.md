@@ -127,6 +127,14 @@ Profile 用于固定速率和 ramp 压测；协议还预留 once、interval、ra
 具体可执行类型必须以 `/api/v1/mock/capabilities` 为准。规则必须限制运行时间、消息/字节速率、
 单帧、队列、状态、历史和 timer。
 
+## Compile 与更新
+
+`POST /api/v1/mock/scenarios/compile` 接收完整 `scenario` 和最多 100 个合成 `testCases`，不保存
+场景；返回 normalized document、稳定 hash、risk、action 摘要、最终 state 和测试结果。
+
+`PUT /api/v1/mock/scenarios/:id` 使用 optimistic concurrency：传入最近 GET 得到的
+`expectedHash` 和完整 `scenario`。hash 已过期时返回 `409 SCENARIO_HASH_MISMATCH`，避免覆盖新 revision。
+
 ## 验证与失败策略
 
 保存或运行前必须检查版本、target、flow、事件、动作、引用、codec、limits、破坏性权限和预计流量，

@@ -23,7 +23,7 @@ StandaloneProxySource (future) ─┘          |
                                            |
                          +-----------------+-----------------+
                          v                 v                 v
-                    Feed/Cursor API    Option UI      future stream API
+                    Feed/Cursor API    Option UI      MCP stdio adapter
 ```
 
 Active capabilities use separate components and remain disabled unless explicitly configured:
@@ -35,6 +35,18 @@ Mock Control API
         +-- Codec registry and scheduler
         +-- Connection/run store and metrics
 ```
+
+Standalone protocol ownership uses a separate opt-in platform:
+
+```text
+MockPlatform -> Project -> WebSocketServerDriver
+                     +-> SimpleApp (echo/reply/fixed rate)
+                     +-> trusted local CodeApp
+                     +-> State + BoundedScheduler + Metrics
+```
+
+The platform core contains no endpoint message names or business fields. Protocol modules and fixtures
+live in the consuming repository and receive a controlled context instead of a socket.
 
 `lib/decode.js` and `lib/frame-service.js` are source-independent. A source produces frame copies;
 the decode pipeline creates processed events; the store applies bounded retention; feeds expose
@@ -100,6 +112,10 @@ Long polling is the primary delivery mechanism. It supports restart recovery, bo
 slow consumers without coupling collection to a persistent output connection. A future SSE
 endpoint should wrap the same cursor semantics rather than become a separate data source.
 
+The MCP stdio adapter is a local client of these same HTTP contracts. It adds LLM-oriented schemas,
+tool annotations, token refresh, request timeouts and a smaller response-byte budget; it does not read
+Whistle internals or participate in WebSocket forwarding.
+
 ## Retention and backpressure
 
 The processed store is bounded by event count and serialized byte size. Consumers must persist
@@ -146,5 +162,6 @@ from their handshake.
 - Standalone inspect runtime: imported frames plus the same core.
 - Future standalone proxy runtime: proxy source plus the same core.
 - Opt-in mock runtime: separate Whistle pipe adapters behind explicit capabilities and target allowlists.
+- Opt-in Mock Platform: standalone loopback endpoints controlled by local project manifests and code apps.
 
 No host name, endpoint, message type or business field belongs in the core.

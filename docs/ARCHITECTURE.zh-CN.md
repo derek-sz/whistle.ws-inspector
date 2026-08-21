@@ -22,7 +22,7 @@ StandaloneProxySource（未来）─┘          |
                                          |
                        +-----------------+-----------------+
                        v                 v                 v
-                  Feed/Cursor API    Option UI       未来 stream API
+                  Feed/Cursor API    Option UI       MCP stdio adapter
 ```
 
 主动能力使用独立组件，只有显式配置后才启用：
@@ -34,6 +34,17 @@ Mock Control API
         +-- Codec registry 与 scheduler
         +-- Connection/run store 与 metrics
 ```
+
+完整协议所有权由另一套显式启用的本地平台提供：
+
+```text
+MockPlatform -> Project -> WebSocketServerDriver
+                     +-> SimpleApp（echo/reply/固定速率）
+                     +-> 可信本地 CodeApp
+                     +-> State + BoundedScheduler + Metrics
+```
+
+平台核心不包含端点消息名或业务字段。协议模块与 fixture 属于消费方业务仓库，并且只获得受控 context，不接触 socket。
 
 `lib/decode.js` 和 `lib/frame-service.js` 不依赖数据来源。Source 只产生 frame 副本；解码管线
 生成 processed event；store 负责有界保留；feed 为本机消费者提供带 cursor 的过滤视图。
@@ -96,6 +107,9 @@ Whistle 的内存 frame 保留有上限，因此被动采集是 best effort，�
 Long polling 是主要传输方式。它支持重启续读、有限 replay 和慢消费者，且不会让采集依赖
 持续输出连接。未来 SSE 只能包装同一套 cursor 语义，不应成为另一份数据源。
 
+MCP stdio adapter 是这些 HTTP 契约的本地客户端。它增加面向大模型的 schema、工具副作用标注、
+token 刷新、请求超时和更小的响应字节预算；不会读取 Whistle 内部状态，也不参与 WebSocket 转发。
+
 ## 保留与背压
 
 Processed store 同时受 event 数量和序列化字节数限制。消费者必须保存 `nextCursor`。
@@ -139,5 +153,6 @@ session 永远不获得 send 能力。0.3 只有在 `WS_INSPECTOR_ENABLE_MOCK=1`
 - Standalone inspect runtime：imported frame 加同一核心。
 - 未来 standalone proxy runtime：proxy source 加同一核心。
 - 可选 Mock Runtime：位于显式 capability、目标 allowlist 和 Whistle pipe 规则后的独立 adapter。
+- 可选 Mock Platform：由本地 project manifest 和 code app 控制的 loopback 独立端点。
 
 核心中不得出现 host、endpoint、message type 或业务字段。

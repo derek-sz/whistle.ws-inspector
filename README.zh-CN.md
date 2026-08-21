@@ -7,7 +7,8 @@
 或可无损还原的二进制摘要。
 
 默认运行模式不会建立 WebSocket 连接、转发或修改帧，也不需要配置拦截规则。0.3 版本另外提供
-需要显式开启并受 allowlist 限制的 Active Mock Runtime；安装或升级不会自动启用它。
+需要显式开启并受 allowlist 限制的 Active Mock Runtime；安装或升级不会自动启用它。0.4 版本
+增加本地 MCP 适配器。0.5 版增加独立的本地 Mock Platform，支持简单固定速率项目和可信本地代码 App。
 
 ## 功能
 
@@ -19,6 +20,8 @@
 - 提供独立导入模式和带认证的本地解码事件 API
 - 可选运行声明式、可复现的双向 Mock 场景和性能 Profile
 - 提供适合配置文件与 LLM 辅助生成的规则规范
+- 提供本地 MCP stdio 服务，支持大模型安全读取事件、编写和校验场景，以及显式 Mock 控制
+- 使用简单 JSON 配置或本地代码 App 运行业务无关的 WebSocket Mock 项目
 
 ## 快速开始
 
@@ -45,7 +48,7 @@ w2 start -p 8899
 ## 从源码安装
 
 ```bash
-git clone https://github.com/derek-sz/whistle.ws-inspector.git
+git clone https://github.com/OWNER/whistle.ws-inspector.git
 cd whistle.ws-inspector
 npm install
 npm test
@@ -61,6 +64,8 @@ w2 restart -p 8899
 - [架构说明](docs/ARCHITECTURE.zh-CN.md)：被动读取的数据流与扩展边界
 - [Mock 规则规范](docs/MOCK_RULES.zh-CN.md)：双向注入、状态、编码、调度和控制 API
 - [LLM Mock 生成指南](docs/LLM_MOCK_AUTHORING.zh-CN.md)：根据需求和脱敏样本生成可校验规则
+- [MCP 集成](docs/MCP.zh-CN.md)：连接大模型客户端，进行被动读取和显式启用的 Mock 编写与控制
+- [Mock Platform](docs/MOCK_PLATFORM.zh-CN.md)：通过简单速率配置或自定义代码拥有本地 WebSocket 端点
 
 ## 隐私与安全
 

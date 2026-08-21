@@ -379,6 +379,29 @@ POST   /api/v1/mock/runs/:id/stop
 POST   /api/v1/mock/connections/:id/inject
 ```
 
+Compile without saving by sending a scenario plus up to 100 synthetic test cases. The response includes
+the normalized document, stable hash, risk, action summaries, resulting state and pass/fail details:
+
+```json
+{
+  "scenario": {},
+  "testCases": [
+    {
+      "name": "subscription emits acknowledgement",
+      "event": { "type": "frame.client", "frame": { "data": { "type": "subscribe" } } },
+      "expectedActions": ["emit"]
+    }
+  ]
+}
+```
+
+Updates use optimistic concurrency. Send the hash from the latest GET together with the complete
+replacement document; stale hashes return `409 SCENARIO_HASH_MISMATCH`:
+
+```json
+{ "expectedHash": "sha256:...", "scenario": {} }
+```
+
 Creating a run uses `{"scenarioId":"...","connectionId":"..."}`. Manual injection uses:
 
 ```json

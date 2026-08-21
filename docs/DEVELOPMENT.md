@@ -10,7 +10,7 @@
 ## Install the source checkout
 
 ```bash
-git clone https://github.com/derek-sz/whistle.ws-inspector.git
+git clone https://github.com/OWNER/whistle.ws-inspector.git
 cd whistle.ws-inspector
 npm install
 ```

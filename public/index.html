@@ -16,8 +16,9 @@
     .clear-button:hover,.clear-button:focus{border-color:#d9534f;background:#fff5f5;color:#b52b27;outline:none}
     .settings-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 12px;border:1px solid var(--border);border-radius:4px;background:var(--button);color:var(--button-text);font:600 12px system-ui;cursor:pointer}
     .settings-button svg{display:block;flex:0 0 auto}
-    .mock-link{display:none;padding:5px 12px;border:1px solid #d9534f;border-radius:4px;color:#b52b27;background:#fff5f5;font:600 12px system-ui;text-decoration:none}
-    .status{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b52b27}
+    .mock-link{display:inline-flex;order:2;padding:5px 12px;border:1px solid #d9534f;border-radius:4px;color:#b52b27;background:#fff5f5;font:600 12px system-ui;text-decoration:none}
+    .bar>.settings-button{order:1}
+    .status{order:3;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b52b27}
     dialog{width:min(520px,calc(100vw - 32px));border:1px solid var(--border);border-radius:8px;padding:0;box-shadow:0 12px 40px #0005;color:var(--text);background:var(--bg)}
     dialog::backdrop{background:#0005}
     .settings-form{padding:20px}

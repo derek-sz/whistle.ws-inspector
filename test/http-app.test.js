@@ -124,7 +124,27 @@ test('active mock routes require authentication and validate scenario documents'
   const validated = await request(handler, { method: 'POST', url: '/api/v1/mock/scenarios/validate', headers, body: JSON.stringify(document) });
   assert.equal(validated.statusCode, 200);
   assert.equal(JSON.parse(validated.body).valid, true);
+  const compiled = await request(handler, {
+    method: 'POST', url: '/api/v1/mock/scenarios/compile', headers,
+    body: JSON.stringify({ scenario: document, testCases: [{ name: 'reply', event: { type: 'frame.client', frame: { data: {} } }, expectedActions: ['emit'] }] })
+  });
+  assert.equal(compiled.statusCode, 200);
+  assert.equal(JSON.parse(compiled.body).testResults[0].passed, true);
+  assert.match(JSON.parse(compiled.body).hash, /^sha256:/);
   const created = await request(handler, { method: 'POST', url: '/api/v1/mock/scenarios', headers, body: JSON.stringify(document) });
   assert.equal(created.statusCode, 201);
-  assert.equal(JSON.parse(created.body).scenario.metadata.name, 'api-test');
+  const saved = JSON.parse(created.body);
+  assert.equal(saved.scenario.metadata.name, 'api-test');
+  const conflict = await request(handler, {
+    method: 'PUT', url: `/api/v1/mock/scenarios/${saved.id}`, headers,
+    body: JSON.stringify({ expectedHash: 'sha256:stale', scenario: document })
+  });
+  assert.equal(conflict.statusCode, 409);
+  assert.equal(JSON.parse(conflict.body).error.code, 'SCENARIO_HASH_MISMATCH');
+  const updated = await request(handler, {
+    method: 'PUT', url: `/api/v1/mock/scenarios/${saved.id}`, headers,
+    body: JSON.stringify({ expectedHash: saved.hash, scenario: document })
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(JSON.parse(updated.body).revision, 2);
 });
