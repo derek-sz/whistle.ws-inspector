@@ -6,8 +6,10 @@
       this.apiToken = null;
       this.feedId = null;
     }
-    async listSessions(cursor) {
-      const url = `/cgi-bin/get-data?startTime=${encodeURIComponent(cursor)}&count=200&dumpCount=${cursor === '0' ? 200 : 0}`;
+    async listSessions(cursor, sessionIds = []) {
+      const params = new URLSearchParams({ startTime: cursor, count: '200', dumpCount: cursor === '0' ? '200' : '0' });
+      if (sessionIds.length) params.set('ids', sessionIds.join(','));
+      const url = `/cgi-bin/get-data?${params}`;
       const result = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' }).then((response) => response.json());
       const packet = result.data || {};
       return {

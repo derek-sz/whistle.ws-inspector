@@ -39,8 +39,8 @@
     .item{padding:9px 12px;border-bottom:1px solid var(--border-light);cursor:pointer}
     .item:hover,.item.active{background:var(--hover)}
     .sub,.meta,.frame-meta{color:var(--muted)}
-    .session-table{min-width:740px;--session-col-number:52px;--session-col-date:210px;--session-col-result:66px;--session-col-method:68px;--session-col-host:minmax(170px,1fr);--session-col-url:minmax(150px,1fr)}
-    .session-header,.session-row{display:grid;grid-template-columns:var(--session-col-number) var(--session-col-date) var(--session-col-result) var(--session-col-method) var(--session-col-host) var(--session-col-url);align-items:center}
+    .session-table{min-width:830px;--session-col-number:52px;--session-col-date:210px;--session-col-result:66px;--session-col-method:68px;--session-col-host:minmax(170px,1fr);--session-col-state:90px;--session-col-url:minmax(150px,1fr)}
+    .session-header,.session-row{display:grid;grid-template-columns:var(--session-col-number) var(--session-col-date) var(--session-col-result) var(--session-col-method) var(--session-col-host) var(--session-col-state) var(--session-col-url);align-items:center}
     .session-header{position:sticky;top:0;z-index:2;height:34px;border-bottom:1px solid var(--border);background:var(--surface)}
     .session-header button{position:relative;height:100%;padding:0 12px 0 8px;border:0;border-right:1px solid var(--border);background:transparent;color:var(--button-text);text-align:left;font:600 12px system-ui;cursor:pointer;white-space:nowrap}
     .session-header button:hover{background:#e8e8e8;color:#111}
@@ -55,6 +55,11 @@
     .session-number,.session-result,.session-method{font-variant-numeric:tabular-nums}
     .session-date{font-variant-numeric:tabular-nums;color:#555}
     .session-host{font-weight:600}
+    .session-state{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+    .session-state::before{content:"";width:7px;height:7px;flex:0 0 auto;border-radius:50%;background:#999}
+    .session-state-open{color:#27864a}.session-state-open::before{background:#2ca85a}
+    .session-state-closed{color:var(--muted)}.session-state-closed::before{background:#8a929d}
+    .session-state-failed{color:#b52b27}.session-state-failed::before{background:#d9534f}
     .session-url{color:var(--muted)}
     .frame{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 7px}
     .frame-direction{grid-row:1/3}
@@ -88,6 +93,7 @@
           <button type="button" data-sort="result">Result<span class="sort-arrow"></span><span class="session-column-resizer" data-column="result" title="Resize Result column"></span></button>
           <button type="button" data-sort="method">Method<span class="sort-arrow"></span><span class="session-column-resizer" data-column="method" title="Resize Method column"></span></button>
           <button type="button" data-sort="host">Host<span class="sort-arrow"></span><span class="session-column-resizer" data-column="host" title="Resize Host column"></span></button>
+          <button type="button" data-sort="state">State<span class="sort-arrow"></span><span class="session-column-resizer" data-column="state" title="Resize State column"></span></button>
           <button type="button" data-sort="url">URL<span class="sort-arrow"></span><span class="session-column-resizer" data-column="url" title="Resize URL column"></span></button>
         </div>
         <div id="session-rows"><div class="empty">Loading WebSocket sessions…</div></div>
@@ -195,12 +201,17 @@
     function sessionValues(session){
       let parsed;try{parsed=new URL(session.url)}catch{parsed={host:session.url||'',pathname:''}}
       const rawNumber=String(session.id||'').split('-').pop();
+      const statusCode=Number(session.res?.statusCode||session.statusCode);
+      const failed=Boolean(session.reqError||session.resError)||(Number.isFinite(statusCode)&&statusCode!==101);
+      const ended=Boolean(Number(session.endTime));
+      const state=failed?'Failed':ended?'Closed':statusCode===101?'Open':'Unknown';
       return {
         number:Number(rawNumber)||0,
         date:Number(session.startTime)||Number(String(session.id||'').split('-')[0])||0,
-        result:String(session.res?.statusCode||session.statusCode||'open'),
+        result:String(session.res?.statusCode||session.statusCode||'—'),
         method:String(session.req?.method||session.method||'GET'),
         host:parsed.host||'',
+        state,
         url:`${parsed.pathname||''}${parsed.search||''}`||'/'
       }
     }
@@ -226,8 +237,8 @@
       for(const button of sessions.querySelectorAll('[data-sort]'))button.querySelector('.sort-arrow').textContent=state.sessionSort.key===button.dataset.sort?(state.sessionSort.direction===1?'▲':'▼'):''
     }
 
-    const sessionColumnDefaults={number:52,date:210,result:66,method:68,host:170,url:150};
-    const sessionColumnMinimums={number:42,date:120,result:54,method:58,host:120,url:120};
+    const sessionColumnDefaults={number:52,date:210,result:66,method:68,host:170,state:90,url:150};
+    const sessionColumnMinimums={number:42,date:120,result:54,method:58,host:120,state:76,url:120};
     function setSessionColumnWidth(column,width){sessions.style.setProperty(`--session-col-${column}`,`${Math.round(width)}px`)}
     function resetSessionColumn(column){setSessionColumnWidth(column,sessionColumnDefaults[column])}
     function resizeSessionColumn(handle,clientX){
@@ -250,7 +261,9 @@
       for(const s of rows){
         const el=document.createElement('div'),values=sessionValues(s);el.className='item session-row'+(state.session?.id===s.id?' active':'');
         const date=formatSessionDate(values.date);el.dataset.sessionId=s.id;
-        el.innerHTML=`<span class="session-cell session-number">${values.number}</span><span class="session-cell session-date" title="${esc(date)}">${esc(date)}</span><span class="session-cell session-result">${esc(values.result)}</span><span class="session-cell session-method">${esc(values.method)}</span><span class="session-cell session-host" title="${esc(values.host)}">${esc(values.host)}</span><span class="session-cell session-url" title="${esc(values.url)}">${esc(values.url)}</span>`;
+        const stateClass=values.state.toLowerCase();
+        const stateTitle=values.state==='Open'?'Handshake succeeded and no close signal has been captured.':values.state==='Closed'?'Whistle captured an end time for this connection.':values.state==='Failed'?'The handshake failed or Whistle captured a connection error.':'Whistle has not captured enough information to determine the connection state.';
+        el.innerHTML=`<span class="session-cell session-number">${values.number}</span><span class="session-cell session-date" title="${esc(date)}">${esc(date)}</span><span class="session-cell session-result">${esc(values.result)}</span><span class="session-cell session-method">${esc(values.method)}</span><span class="session-cell session-host" title="${esc(values.host)}">${esc(values.host)}</span><span class="session-cell session-state session-state-${stateClass}" title="${esc(stateTitle)}">${esc(values.state)}</span><span class="session-cell session-url" title="${esc(values.url)}">${esc(values.url)}</span>`;
         el.onclick=()=>selectSession(s);sessionRows.append(el)
       }
     }
@@ -327,7 +340,7 @@
       if(!r.ok)throw new Error(result.error?.message||`Decode failed (${r.status})`);
       return result.frames||[]
     }
-    async function pollSessions(){const generation=state.sessionGeneration;try{const result=await state.source.listSessions(state.lastId);if(generation!==state.sessionGeneration)return;state.lastId=result.nextCursor||state.lastId;const incoming=result.sessions||[];if(incoming.length){const byId=new Map(state.sessions.map(s=>[s.id,s]));for(const s of incoming)byId.set(s.id,s);state.sessions=Array.from(byId.values()).sort((a,b)=>sessionValues(a).date-sessionValues(b).date||String(a.id).localeCompare(String(b.id))).slice(-500);renderSessions();state.source.pruneCache?.(state.sessions.map(s=>s.id));updateCacheStatus()}}catch(error){if(generation===state.sessionGeneration)sessionRows.innerHTML=`<div class="empty">Unable to read sessions: ${esc(error.message)}</div>`}finally{setTimeout(pollSessions,1000)}}
+    async function pollSessions(){const generation=state.sessionGeneration;try{const result=await state.source.listSessions(state.lastId,state.sessions.map(s=>s.id));if(generation!==state.sessionGeneration)return;state.lastId=result.nextCursor||state.lastId;const incoming=result.sessions||[];if(incoming.length){const byId=new Map(state.sessions.map(s=>[s.id,s]));for(const s of incoming)byId.set(s.id,s);state.sessions=Array.from(byId.values()).sort((a,b)=>sessionValues(a).date-sessionValues(b).date||String(a.id).localeCompare(String(b.id))).slice(-500);renderSessions();state.source.pruneCache?.(state.sessions.map(s=>s.id));updateCacheStatus()}}catch(error){if(generation===state.sessionGeneration)sessionRows.innerHTML=`<div class="empty">Unable to read sessions: ${esc(error.message)}</div>`}finally{setTimeout(pollSessions,1000)}}
     async function pollFrames(generation){if(!state.session||generation!==state.frameGeneration)return;const session=state.session;state.frameRequest=new AbortController();try{
       if(state.capabilities?.processedEvents){
         const result=await state.source.listProcessedEvents(state.processedCursor,state.frameRequest.signal);
@@ -349,7 +362,7 @@
       state.limits={maxFrames:Number(settingsForm.elements.maxFrames.value),maxFrameBytes:mib(settingsForm.elements.maxFrameMiB.value),maxTotalBytes:mib(settingsForm.elements.maxTotalMiB.value),maxInflateBytes:mib(settingsForm.elements.maxInflateMiB.value)};
       applyTheme(settingsForm.elements.theme.value);localStorage.setItem('ws-inspector.decode-limits',JSON.stringify(state.limits));localStorage.setItem('ws-inspector.theme',state.theme);showStatus('Settings saved.')
     };
-    async function initialize(){try{const runtime=await WsInspectorSources.createSource();state.source=runtime.source;state.capabilities=runtime.capabilities;if(runtime.capabilities.processedEvents)await state.source.initializeProcessedEvents();document.querySelector('.safe').textContent=runtime.capabilities.mode==='whistle'?'● passive · connections unchanged':'● standalone · imported frames only';if(runtime.capabilities.mock)document.querySelector('#mock-link').style.display='inline-flex';pollSessions()}catch(error){sessionRows.innerHTML=`<div class="empty">Unable to initialize inspector: ${esc(error.message)}</div>`}}
+    async function initialize(){try{const runtime=await WsInspectorSources.createSource();state.source=runtime.source;state.capabilities=runtime.capabilities;if(runtime.capabilities.processedEvents)await state.source.initializeProcessedEvents();document.querySelector('.safe').textContent=runtime.capabilities.mode==='whistle'?'● passive · connections unchanged':'● standalone · imported frames only';document.querySelector('#mock-link').textContent='Mock';if(runtime.capabilities.mock)document.querySelector('#mock-link').style.display='inline-flex';pollSessions()}catch(error){sessionRows.innerHTML=`<div class="empty">Unable to initialize inspector: ${esc(error.message)}</div>`}}
     detail.oncontextmenu=event=>{if(state.frame)openCopyContextMenu(event,JSON.stringify(state.frame.data,null,2),'Copy entire JSON','Entire JSON copied.')};
     copyContentButton.onclick=copyContextContent;
     document.addEventListener('pointerdown',event=>{if(!copyContextMenu.hidden&&!copyContextMenu.contains(event.target))closeCopyContextMenu()});
